@@ -54,6 +54,7 @@ svg.i{width:18px;height:18px;flex:none}
 .msg.ai{align-self:flex-start;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 .msg.ai.wait{color:var(--mut,#8a93a6)}
 .arow{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}.arow .note{flex:1}
+.msg .undo{margin-top:10px}
 .tog{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.tog input{accent-color:#3d7bff;width:16px;height:16px}
 .brand{display:flex;align-items:center;gap:12px;padding:0 8px}
 .logo{width:36px;height:36px;flex:none;background:center/contain no-repeat;filter:drop-shadow(0 6px 16px rgba(61,123,255,.35))}
@@ -246,8 +247,8 @@ dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
 <aside class="side">
   <div class="brand"><span class="logo" aria-hidden="true"></span><div><h1>Life OS</h1><span class="date" id="today"></span></div></div>
   <nav id="nav" aria-label="Sections">
-    <a href="#today" data-v="today"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Today</span></a>
     <a href="#ask" data-v="ask"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Personal Assistant</span></a>
+    <a href="#today" data-v="today"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Today</span></a>
     <a href="#income" data-v="income"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><span>Income</span></a>
     <a href="#health" data-v="health"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Health</span></a>
     <a href="#money" data-v="money"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/></svg><span>Finances</span></a>
@@ -441,7 +442,7 @@ dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
 <!-- SETUP -->
 <section class="v" id="v-ask">
   <h2 class="title">Personal Assistant</h2>
-  <p class="sub">Ask how your month is going, how much commission you are on, or for a quick summary. Tap the mic and speak, or type.</p>
+  <p class="sub">Ask how your month is going or how much commission you are on, or tell it to do something: add a to-do, tick a habit, log your weight, change a bill. Tap the mic and speak, or type.</p>
   <div class="card ask">
     <div class="orbwrap"><button class="orb" id="a-orb" aria-label="Tap to speak"><span class="ring"></span><span class="core"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></button>
       <div class="ostate" id="a-state">Tap to speak</div></div>
@@ -566,7 +567,7 @@ function edit(title,fields,onSave){
 }
 
 /* ---------- routing ---------- */
-const VIEWS=['today','ask','income','health','money','goals','life','calendar','setup'];
+const VIEWS=['ask','today','income','health','money','goals','life','calendar','setup'];
 let view='today';
 function route(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'today';
   document.querySelectorAll('section.v').forEach(s=>s.classList.toggle('on',s.id==='v-'+view));
@@ -746,7 +747,7 @@ $('r-test').addEventListener('click',async()=>{if(!DK?.notification){$('r-msg').
 
 /* ---------- Ask: voice assistant ---------- */
 let A={sample:null,tts:null,dict:null,turns:[],ctl:null,busy:false,heard:''};
-const CHIPS=['How is this month going?','How much commission am I on?','Give me a quick summary of today','Am I on track with my goals?','Where is my money going?','How has my gym been?'];
+const CHIPS=['How is this month going?','How much commission am I on?','Give me a quick summary of today','Am I on track with my goals?','Add call the bank to my to-do list for tomorrow','I went to the gym today'];
 function lifeSnapshot(){const now=new Date(),k=ym(now),goal=num(S.settings.incomeGoal),dIn=daysIn(now.getFullYear(),now.getMonth());
   const months=Object.keys(S.sheet?.months||{}).filter(x=>x>=startK()).sort().map(x=>{const m=S.sheet.months[x],q=moneyMonth(x);return{month:monName(x),commission_payout:incomeFor(x),sales_comms:num(m.comms),refunds:num(m.refunds),deals:(m.deals||[]).length,goal,money_in_other:q.in,spent:q.out,saved:q.save,debt_paid:q.debt,left_over:incomeFor(x)+q.in-q.out-q.save-q.debt}});
   const q=moneyMonth(k),hl=habitList(),hv=day(ymd(now)).h||{};
@@ -754,23 +755,73 @@ function lifeSnapshot(){const now=new Date(),k=ym(now),goal=num(S.settings.incom
   const ws=dayKeys().filter(x=>S.days[x].w).sort(),sl=[];for(let i=0;i<7;i++){const x=new Date();x.setDate(x.getDate()-i);const v=day(ymd(x)).s;if(v)sl.push(num(v))}
   const deals=(sheetMonth(k)?.deals||[]).map(d=>({date:d.date,type:d.type,collected:num(d.collected),commission:num(d.comms)}));
   return {today:now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),currency:S.settings.cur||'£',tracking_starts:START(),tracking_started:!isPre(),days_until_start:isPre()?daysToStart():0,
-    this_month:{month:monName(k),commission_payout_so_far:incomeFor(k),income_goal:goal,gap_to_goal:goal?Math.max(0,goal-incomeFor(k)):null,days_left:dIn-now.getDate()+1,deals_this_month:deals,money_in_other:q.in,spent:q.out,saved:q.save,savings_goal:num(S.settings.saveGoal),debt_paid:q.debt,spending_by_category:q.cats,budgets:S.settings.budgets||{},monthly_bills:(S.settings.bills||[]).map(b=>({name:b.l,amount:num(b.a),type:b.t||'out'}))},
+    this_month:{month:monName(k),commission_payout_so_far:incomeFor(k),income_goal:goal,gap_to_goal:goal?Math.max(0,goal-incomeFor(k)):null,days_left:dIn-now.getDate()+1,deals_this_month:deals,money_in_other:q.in,spent:q.out,saved:q.save,savings_goal:num(S.settings.saveGoal),debt_paid:q.debt,spending_by_category:q.cats,budgets:S.settings.budgets||{},monthly_bills:(S.settings.bills||[]).map(b=>({id:b.id,name:b.l,amount:num(b.a),type:b.t||'out'}))},
     commission_tracker_synced:S.sheet?.at?new Date(S.sheet.at).toLocaleString('en-GB'):'never',months,
     habits_today:Object.fromEntries(hl.map(h=>[h,!!hv[h]])),habit_rate_last_7_days_pct:rate(7),habit_rate_last_30_days_pct:rate(30),
     gym:{this_week:gymThisWeek(),target_per_week:num(S.settings.gymWeek),streak_days:gymStreak()},
     weight:{latest:ws.length?num(S.days[ws[ws.length-1]].w):null,first_logged:ws.length?num(S.days[ws[0]].w):null,goal:num(S.settings.goalWeight)||null},
     sleep_avg_last_7_days:sl.length?Math.round(sl.reduce((a,b)=>a+b,0)/sl.length*10)/10:null,sleep_target:num(S.settings.sleep),
-    goals:Object.values(S.goals).map(x=>({name:x.name,area:x.area,current:num(x.cur),target:num(x.target),unit:x.unit,progress_pct:Math.round(goalProg(x)),should_be_pct:goalPace(x)==null?null:Math.round(goalPace(x)),due:x.due||null})),
-    todo_open:Object.values(S.life).filter(x=>!x.done).map(x=>({task:x.text,due:x.due||null}))}}
+    goals:Object.entries(S.goals).map(([id,x])=>({id,name:x.name,area:x.area,current:num(x.cur),target:num(x.target),unit:x.unit,progress_pct:Math.round(goalProg(x)),should_be_pct:goalPace(x)==null?null:Math.round(goalPace(x)),due:x.due||null})),
+    todo_open:Object.entries(S.life).filter(([,x])=>!x.done).map(([id,x])=>({id,task:x.text,area:x.area,due:x.due||null})),
+    todo_done_recently:Object.entries(S.life).filter(([,x])=>x.done).slice(-10).map(([id,x])=>({id,task:x.text})),
+    money_entries_this_month:Object.entries(S.money).filter(([,e])=>e.t!=='adj'&&(e.d||'').startsWith(k)).map(([id,e])=>({id,type:{in:'in',out:'spent',save:'saved',debt:'debt'}[e.t],what:e.l,category:e.c,amount:num(e.a),date:e.d})),
+    habit_list:hl,today_iso:ymd(now)}}
 const RULES=()=>`You are the voice assistant inside Life OS, a personal accountability app. Answer the user's question using ONLY the data below, which is their own live data. Rules:
 - Speak like a sharp, supportive coach talking out loud: plain British English, short sentences, 2 to 5 sentences unless they ask for detail.
 - No markdown, no bullet points, no headings, no emoji, and never use em dashes. Write money with the currency symbol from the data, like £1,250.
 - Lead with the number they asked for, then what it means (ahead or behind, how much per day is needed) and one concrete next step.
 - "Commission" means commission_payout from their commission tracker. If tracking has not started or a figure is missing, say so plainly and do not invent numbers.
 - If the question is not about their data, answer briefly and steer back to their goals.
+- You can also DO things with the tools: add, edit, complete or delete to-dos, tick habits, log weight, sleep, water, steps and mood, add or remove money entries, update goals, add or change monthly bills, change targets and add calendar events. When they ask for a change, make it with the tools straight away, then say in one short sentence exactly what you changed. Use the ids from the data to find existing items; match names loosely (e.g. "the dentist one"). Dates are YYYY-MM-DD; "today" is today_iso. Only delete something when they clearly asked for that. If a request is ambiguous, ask one short question instead of guessing.
 
 DATA (JSON):
 ${JSON.stringify(lifeSnapshot())}`;
+
+/* assistant actions */
+let JR=null;
+function quietDel(kind,id){delete S[kind][id];render();if(db){ref(kind,id).delete().catch(()=>{})}else lsSave()}
+function jput(kind,id,data){if(JR&&!JR.some(j=>j.kind===kind&&j.id===id))JR.push({kind,id,prev:kind==='settings'?JSON.parse(JSON.stringify(S.settings)):S[kind][id]?JSON.parse(JSON.stringify(S[kind][id])):undefined});return put(kind,id,data)}
+function jdel(kind,id){if(JR&&!JR.some(j=>j.kind===kind&&j.id===id))JR.push({kind,id,prev:JSON.parse(JSON.stringify(S[kind][id]))});quietDel(kind,id)}
+function undoJournal(js){for(const j of [...js].reverse()){if(j.prev===undefined)quietDel(j.kind,j.id);else put(j.kind,j.id,j.prev)}}
+const isoD=v=>{v=String(v||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:ymd(new Date())};
+const need=(c,m)=>{if(!c)throw new Error(m)};
+const setS=f=>{const st=JSON.parse(JSON.stringify(S.settings));f(st);return jput('settings','',st)};
+const TYPES={spent:'out',out:'out',in:'in',saved:'save',save:'save',debt:'debt'};
+const O=(props,req)=>({type:'object',properties:props,required:req||[]});
+const str={type:'string'},nm={type:'number'};
+const ATOOLS=[
+ {name:'add_todo',description:'Add an item to the to-do list. Returns its id.',inputSchema:O({text:str,area:{type:'string',enum:['Personal','Family','Home','Work','Health','Money']},due:{type:'string',description:'YYYY-MM-DD, optional'}},['text']),
+  execute:i=>{const id=uid();jput('life',id,{text:String(i.text).trim(),area:i.area||'Personal',due:i.due?isoD(i.due):'',done:false,o:Date.now()});return{ok:true,id}}},
+ {name:'update_todo',description:'Edit a to-do by id: change text, area or due date, or mark it done/not done.',inputSchema:O({id:str,text:str,area:str,due:str,done:{type:'boolean'}},['id']),
+  execute:i=>{const x=S.life[i.id];need(x,'No to-do with that id');const n={...x};if(i.text)n.text=String(i.text);if(i.area)n.area=String(i.area);if(i.due!==undefined)n.due=i.due?isoD(i.due):'';if(typeof i.done==='boolean'){n.done=i.done;n.doneAt=i.done?Date.now():0}jput('life',i.id,n);return{ok:true}}},
+ {name:'delete_todo',description:'Delete a to-do by id. Only when the user clearly asked to remove it.',inputSchema:O({id:str},['id']),
+  execute:i=>{need(S.life[i.id],'No to-do with that id');jdel('life',i.id);return{ok:true}}},
+ {name:'set_habit',description:'Tick or untick a daily habit (one of habit_list, or "Gym") for a date.',inputSchema:O({habit:str,done:{type:'boolean'},date:str},['habit','done']),
+  execute:i=>{const all=habitList(),h=all.find(x=>x.toLowerCase()===String(i.habit).toLowerCase())||all.find(x=>x.toLowerCase().includes(String(i.habit).toLowerCase()));need(h,'Unknown habit. Habits are: '+all.join(', '));const d=isoD(i.date),cur=JSON.parse(JSON.stringify(day(d)));cur.h=cur.h||{};cur.h[h]=!!i.done;jput('days',d,cur);return{ok:true,habit:h,date:d}}},
+ {name:'log_metric',description:'Log a daily number: weight (kg), sleep (hours), water (litres), steps, or mood (1 to 10). Pass value null to clear it.',inputSchema:O({metric:{type:'string',enum:['weight','sleep','water','steps','mood']},value:{type:['number','null']},date:str},['metric','value']),
+  execute:i=>{const k={weight:'w',sleep:'s',water:'water',steps:'steps',mood:'mood'}[i.metric];need(k,'Unknown metric');const d=isoD(i.date),cur=JSON.parse(JSON.stringify(day(d)));if(i.value==null||i.value==='')delete cur[k];else cur[k]=Math.round(num(i.value)*100)/100;jput('days',d,cur);return{ok:true,date:d}}},
+ {name:'add_money',description:'Add a one-off money entry: spent, in, saved or debt (debt paid).',inputSchema:O({type:{type:'string',enum:['spent','in','saved','debt']},what:str,amount:nm,category:str,date:str},['type','what','amount']),
+  execute:i=>{const t=TYPES[i.type];need(t,'Bad type');const id=uid();jput('money',id,{t,l:String(i.what),c:i.category?String(i.category):'Other',a:num(i.amount),d:isoD(i.date)});return{ok:true,id}}},
+ {name:'delete_money',description:'Delete a money entry by id.',inputSchema:O({id:str},['id']),
+  execute:i=>{need(S.money[i.id],'No entry with that id');jdel('money',i.id);return{ok:true}}},
+ {name:'update_goal',description:'Change a goal by id: current value, target, name or deadline.',inputSchema:O({id:str,current:nm,target:nm,name:str,due:str},['id']),
+  execute:i=>{const x=S.goals[i.id];need(x,'No goal with that id');const n={...x};if(i.current!=null)n.cur=num(i.current);if(i.target!=null)n.target=num(i.target);if(i.name)n.name=String(i.name);if(i.due)n.due=isoD(i.due);jput('goals',i.id,n);return{ok:true,progress_pct:Math.round(goalProg(n))}}},
+ {name:'add_goal',description:'Create a new goal with a number to hit.',inputSchema:O({name:str,target:nm,current:nm,unit:str,area:{type:'string',enum:['Finance','Health','Career','Personal','Business']},due:str},['name','target']),
+  execute:i=>{const id=uid(),c=num(i.current);jput('goals',id,{name:String(i.name),area:i.area||'Personal',cur:c,from:c,target:num(i.target),unit:i.unit?String(i.unit):'',step:1,due:i.due?isoD(i.due):'',start:ymd(new Date()),o:Date.now()});return{ok:true,id}}},
+ {name:'set_bill',description:'Add a monthly bill, or change one by id (name, amount, type spent/saved/debt, category).',inputSchema:O({id:str,name:str,amount:nm,type:{type:'string',enum:['spent','saved','debt']},category:str}),
+  execute:i=>{let res;setS(st=>{st.bills=st.bills||[];const b=i.id&&st.bills.find(x=>x.id===i.id);if(i.id)need(b,'No bill with that id');const t=i.type?TYPES[i.type]:undefined;
+    if(b){if(i.name)b.l=String(i.name);if(i.amount!=null)b.a=num(i.amount);if(t)b.t=t;if(i.category)b.c=String(i.category);res={ok:true,id:b.id}}
+    else{need(i.name&&i.amount!=null,'A new bill needs a name and amount');const nb={id:uid(),l:String(i.name),a:num(i.amount),t:t||'out',c:i.category?String(i.category):'Bills'};st.bills.push(nb);res={ok:true,id:nb.id}}});return res}},
+ {name:'delete_bill',description:'Remove a monthly bill by id.',inputSchema:O({id:str},['id']),
+  execute:i=>{need((S.settings.bills||[]).some(b=>b.id===i.id),'No bill with that id');setS(st=>{st.bills=st.bills.filter(b=>b.id!==i.id)});return{ok:true}}},
+ {name:'update_targets',description:'Change targets: monthly income goal, gym sessions per week, goal weight, sleep target hours, monthly savings goal.',inputSchema:O({income_goal:nm,gym_per_week:nm,goal_weight:nm,sleep_target:nm,savings_goal:nm}),
+  execute:i=>{setS(st=>{const m={income_goal:'incomeGoal',gym_per_week:'gymWeek',goal_weight:'goalWeight',sleep_target:'sleep',savings_goal:'saveGoal'};for(const [a,b] of Object.entries(m))if(i[a]!=null)st[b]=num(i[a])});return{ok:true}}},
+ {name:'add_habit',description:'Add a new daily habit to tick off.',inputSchema:O({name:str},['name']),
+  execute:i=>{const n=String(i.name).trim();need(n,'Name needed');setS(st=>{st.habits=[...(st.habits||[]).filter(h=>h!==n),n]});return{ok:true}}},
+ {name:'add_calendar_event',description:'Add an event to their Google Calendar. start and end are local times like 2027-03-10T14:00:00. This cannot be undone from Life OS.',inputSchema:O({title:str,start:str,end:str},['title','start']),
+  execute:async i=>{need(mcp,'Google Calendar is not connected here');const st=new Date(String(i.start));need(!isNaN(st),'Bad start time');const en=i.end&&!isNaN(new Date(String(i.end)))?new Date(String(i.end)):new Date(st.getTime()+36e5);
+    await mcp.callTool(CAL,'create_event',{summary:String(i.title),startTime:localIso(st),endTime:localIso(en)});setTimeout(()=>{try{watchCal()}catch(e){}},500);return{ok:true}}}
+];
 function aState(t,cls){$('a-state').textContent=t;$('a-orb').className='orb'+(cls?' '+cls:'')}
 function aBubble(who,t){const d=document.createElement('div');d.className='msg '+who;d.textContent=t;$('a-convo').appendChild(d);d.scrollIntoView({block:'nearest',behavior:'smooth'});return d}
 const aErr=c=>({not_granted:'Life OS is not allowed to use Claude. You can allow it in the artifact\'s Permissions.',sampling_disabled:'Claude is not available on this account.',rate_limited:'Too many questions for now. Try again in a minute.',session_expired:'Sign in to Claude again, then ask.',refused:'Claude would not answer that one. Try asking another way.'}[c]||'Something went wrong. Try again.');
@@ -779,11 +830,14 @@ async function ask(qn){qn=(qn||'').trim();if(!qn||A.busy)return;
   A.busy=true;A.tts?.stop?.().catch(()=>{});aBubble('me',qn);const b=aBubble('ai wait','Thinking...');aState('Thinking...','think');
   $('a-stop').hidden=false;$('a-send').disabled=true;A.ctl=new AbortController();
   A.turns.push({role:'user',content:qn});const recent=A.turns.slice(-8);
-  try{const {text}=await A.sample([{role:'user',content:RULES()},{role:'assistant',content:'Understood. I will answer from your data only.'},...recent],{cache:false,signal:A.ctl.signal,onText:({text})=>{b.classList.remove('wait');b.textContent=text.replace(/\u2014/g,', ')}});
+  const lim=await A.sample.limits().catch(()=>null),useT=!!lim?.tools;JR=[];const acts=[];
+  const tl=useT?ATOOLS.slice(0,lim.tools.maxCount||ATOOLS.length).map(t=>({...t,execute:async(i,ctx)=>{aState('Working on it...','think');const r=await t.execute(i||{},ctx);acts.push(t.name);return r}})):undefined;
+  try{const {text}=await A.sample([{role:'user',content:RULES()},{role:'assistant',content:'Understood. I will answer from your data and use the tools for any change you ask for.'},...recent],{...(useT?{tools:tl}:{cache:false}),signal:A.ctl.signal,onText:({text})=>{b.classList.remove('wait');b.textContent=text.replace(/\u2014/g,', ')}});
     const clean=text.replace(/\u2014/g,', ').replace(/[*#_`]/g,'');b.textContent=clean;A.turns.push({role:'assistant',content:clean});
+    if(JR.length){const js=JR,u=document.createElement('button');u.type='button';u.className='btn alt sm undo';u.textContent='Undo '+(js.length===1?'this change':'these '+js.length+' changes');u.onclick=()=>{undoJournal(js);u.disabled=true;u.textContent='Undone';A.turns.push({role:'user',content:'(I pressed Undo, so the changes you just made were reverted.)'},{role:'assistant',content:'Noted, those changes are reverted.'})};b.appendChild(document.createElement('br'));b.appendChild(u)}
     if($('a-voice').checked&&A.tts){aState('Speaking... tap the orb to stop','speak');try{await A.tts.speak(clean)}catch(e){if(e?.code==='not_granted'){A.tts=null;$('a-note').textContent='Reading aloud is off for Life OS.'}}}
   }catch(e){A.turns.pop();if(e?.code==='cancelled'){b.textContent=e.text||'Stopped.'}else{b.classList.remove('wait');b.textContent=e?.text||aErr(e?.code);if(['not_granted','sampling_disabled'].includes(e?.code))A.sample=null}}
-  finally{A.busy=false;$('a-stop').hidden=true;$('a-send').disabled=false;aIdle()}}
+  finally{JR=null;A.busy=false;$('a-stop').hidden=true;$('a-send').disabled=false;aIdle()}}
 function aIdle(){aState(A.dict?'Tap to speak':'Type your question below','')}
 $('a-chips').innerHTML=CHIPS.map(c=>`<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('');
 $('a-chips').addEventListener('click',e=>{const b=e.target.closest('[data-chip]');if(b)ask(b.dataset.chip)});
