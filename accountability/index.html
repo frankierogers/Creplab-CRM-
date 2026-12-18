@@ -287,6 +287,7 @@ dialog::backdrop{background:#0008}
   <p class="sub">Your targets and connections. Everything here can be changed at any time.</p>
   <div class="grid">
     <div class="card"><h2>Targets</h2>
+      <label class="f">Tracking starts<input id="s-start" type="date"></label>
       <label class="f">Monthly income goal<input id="s-inc" type="number" min="0" step="any"></label>
       <label class="f">Currency symbol<input id="s-cur" maxlength="4"></label>
       <label class="f">Gym sessions per week<input id="s-gym" type="number" min="0" max="14"></label>
@@ -301,14 +302,14 @@ dialog::backdrop{background:#0008}
       <form class="add" id="s-habform"><input id="s-habin" placeholder="New habit (e.g. Read 10 pages)" aria-label="New habit" required><button class="btn">Add</button></form>
     </div>
     <div class="card"><h2>Commission tracker</h2>
-      <p class="note">Reads your Google Sheet through your Google Drive connector. Pick the sheet once; the app reads every month tab named like "December 2026".</p>
+      <p class="note">Reads your Google Sheet through your Google Drive connector. Pick the sheet once; the app reads month tabs named like "January 2027", from your start date onwards.</p>
       <div id="s-sheet" class="status" style="margin:8px 0"></div>
       <button class="btn alt" id="s-find">Find my sheets</button>
       <div class="list" id="s-sheets" style="margin-top:10px"></div>
       <button class="btn" id="s-sync" style="margin-top:10px">Sync now</button> <span class="note" id="s-syncmsg"></span>
     </div>
     <div class="card"><h2>Storage</h2><p class="status" id="s-store"></p>
-      <p class="note">Your entries are saved to your private space on this page, visible only to you, on every device you open it on.</p></div>
+      <p class="note">Only months, check-ins and entries from your start date count anywhere in the app. Your entries are saved to your private space on this page, visible only to you, on every device you open it on.</p></div>
   </div>
 </section>
 </main>
@@ -337,7 +338,7 @@ const money=v=>{const c=S.settings.cur||'$';const n=Math.round(num(v)*100)/100;r
 const daysIn=(y,m)=>new Date(y,m+1,0).getDate();
 
 /* ---------- state ---------- */
-const DEF={incomeGoal:0,cur:'$',gymWeek:4,goalWeight:0,sleep:8,saveGoal:0,habits:['Water 3L','No junk food','Read 10 pages','Prospecting done'],budgets:{},sheetId:'',sheetName:''};
+const DEF={incomeGoal:0,cur:'$',gymWeek:4,goalWeight:0,sleep:8,saveGoal:0,habits:['Water 3L','No junk food','Read 10 pages','Prospecting done'],budgets:{},start:'2027-01-01',sheetId:'',sheetName:''};
 const S={settings:{...DEF},days:{},money:{},goals:{},life:{},sheet:null};
 let db=null,base=null,ready=false,undo=null;
 const LS='lifeos-local-v1';
@@ -392,15 +393,22 @@ function route(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'today'
 addEventListener('hashchange',route);
 
 /* ---------- derived ---------- */
-function day(d){return S.days[d]||{}}
+const START=()=>S.settings.start||'2027-01-01';
+const startK=()=>START().slice(0,7);
+const isPre=()=>TODAY()<START();
+const startLabel=()=>parseYmd(START()).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const daysToStart=()=>Math.ceil((parseYmd(START())-parseYmd(TODAY()))/864e5);
+const firstDate=()=>TODAY()<START()?START():TODAY();
+function day(d){return d<START()?{}:(S.days[d]||{})}
+function dayKeys(){return Object.keys(S.days).filter(k=>k>=START())}
 function gymOn(d){return !!(day(d).h||{}).Gym}
 function weekStart(d){const x=new Date(d);const wd=(x.getDay()+6)%7;x.setDate(x.getDate()-wd);x.setHours(0,0,0,0);return x}
 function gymThisWeek(){const s=weekStart(new Date());let n=0;for(let i=0;i<7;i++){const d=new Date(s);d.setDate(s.getDate()+i);if(gymOn(ymd(d)))n++}return n}
 function gymStreak(){let n=0;const d=new Date();if(!gymOn(ymd(d)))d.setDate(d.getDate()-1);while(gymOn(ymd(d))){n++;d.setDate(d.getDate()-1)}return n}
 function sheetMonth(k){return S.sheet?.months?.[k]||null}
-function adjFor(k){return Object.values(S.money).filter(e=>e.t==='adj'&&(e.d||'').startsWith(k)).reduce((a,e)=>a+num(e.a),0)}
-function incomeFor(k){const m=sheetMonth(k);return (m?num(m.payout):0)+adjFor(k)}
-function moneyMonth(k){const r={in:0,out:0,save:0,debt:0,cats:{}};for(const e of Object.values(S.money)){if(e.t==='adj'||!(e.d||'').startsWith(k))continue;r[e.t]=(r[e.t]||0)+num(e.a);if(e.t==='out'){const c=e.c||'Other';r.cats[c]=(r.cats[c]||0)+num(e.a)}}return r}
+function adjFor(k){if(k<startK())return 0;return Object.values(S.money).filter(e=>e.t==='adj'&&(e.d||'').startsWith(k)).reduce((a,e)=>a+num(e.a),0)}
+function incomeFor(k){if(k<startK())return 0;const m=sheetMonth(k);return (m?num(m.payout):0)+adjFor(k)}
+function moneyMonth(k){const r={in:0,out:0,save:0,debt:0,cats:{}};if(k<startK())return r;for(const e of Object.values(S.money)){if(e.t==='adj'||!(e.d||'').startsWith(k))continue;r[e.t]=(r[e.t]||0)+num(e.a);if(e.t==='out'){const c=e.c||'Other';r.cats[c]=(r.cats[c]||0)+num(e.a)}}return r}
 
 /* ---------- charts ---------- */
 function sizeOf(svg){return Math.max(260,svg.clientWidth||svg.parentNode.clientWidth||300)}
@@ -440,19 +448,20 @@ function metricsHTML(d,compact){const v=day(d);return METRICS.map(m=>`<div class
 function setMetric(d,k,val){const cur=JSON.parse(JSON.stringify(day(d)));if(val===''||val==null)delete cur[k];else cur[k]=Math.round(num(val)*100)/100;put('days',d,cur)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-met]');if(!b)return;const d=b.dataset.day,k=b.dataset.met;let base0=day(d)[k];if(base0==null){if(k==='w'){const prev=lastWeight();base0=prev?prev.v:70}else base0=0}setMetric(d,k,Math.max(0,num(base0)+num(b.dataset.d)))});
 document.addEventListener('change',e=>{const i=e.target.closest('[data-metin]');if(i)setMetric(i.dataset.day,i.dataset.metin,i.value.trim())});
-function lastWeight(){const ks=Object.keys(S.days).filter(k=>S.days[k].w).sort();const k=ks[ks.length-1];return k?{d:k,v:S.days[k].w}:null}
+function lastWeight(){const ks=dayKeys().filter(k=>S.days[k].w).sort();const k=ks[ks.length-1];return k?{d:k,v:S.days[k].w}:null}
 
 /* ---------- RENDER ---------- */
 function render(){
   if(!ready)return;
-  const now=new Date(),k=ym(now),dIn=daysIn(now.getFullYear(),now.getMonth()),dLeft=dIn-now.getDate()+1;
+  const now=new Date(),pre=isPre(),eff=pre?parseYmd(START()):now,k=ym(eff),dIn=daysIn(eff.getFullYear(),eff.getMonth()),dLeft=pre?dIn:dIn-now.getDate()+1;
   $('today').textContent=now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const goal=num(S.settings.incomeGoal),inc=incomeFor(k);
   const R={today:rToday,income:rIncome,health:rHealth,money:rMoney,goals:rGoals,life:rLife,calendar:rCal,setup:rSetup};
-  R[view]&&R[view]({now,k,dIn,dLeft,goal,inc});
+  R[view]&&R[view]({now:eff,pre,k,dIn,dLeft,goal,inc});
 }
 
 function incomeHeadline(c){
+  if(c.pre){const n=daysToStart();return `${n} ${n===1?'day':'days'} until you start on 1 January`}
   if(!c.goal)return 'Set a monthly income goal in Setup to see the gap';
   const gap=c.goal-c.inc;
   return gap>0?`${money(gap)} off your ${money(c.goal)} goal`:`Goal hit, ${money(-gap)} over`;
@@ -467,9 +476,11 @@ function rToday(c){
   $('t-incgap').textContent=g?(gap>0?money(gap)+' to go':'Goal smashed'):'';
   $('t-pace').textContent=g&&gap>0?`Need ${money(gap/c.dLeft)} a day for the ${c.dLeft} days left`:(S.sheet?'Sheet synced '+new Date(S.sheet.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Connect your commission tracker in Setup');
   const t=TODAY(),hl=habitList(),h=day(t).h||{},done=hl.filter(n=>h[n]).length;
-  $('t-habits').innerHTML=habitsHTML(t);
+  $('t-sub').textContent=c.pre?`Tracking starts ${startLabel()}. Set your income goal, habits and goals in Setup and Goals now so day one is ready.`:'Tick off today, check the gap to your goals, see what is booked.';
+  if(c.pre){$('t-habits').innerHTML=`<p class="empty">Check-ins open on ${esc(startLabel())}. Your habits list is ready in Setup.</p>`;$('t-score').textContent='';$('t-metrics').innerHTML='';$('t-pace').textContent=g?`Target from day one: ${money(g/c.dIn)} a day`:'Set your monthly income goal in Setup'}
+  else{$('t-habits').innerHTML=habitsHTML(t);
   $('t-score').textContent=done+' of '+hl.length+' done';
-  $('t-metrics').innerHTML=metricsHTML(t,true);
+  $('t-metrics').innerHTML=metricsHTML(t,true);}
   // goals
   const gs=Object.entries(S.goals).sort((a,b)=>(a[1].o||0)-(b[1].o||0));
   const gymW=gymThisWeek(),gymT=num(S.settings.gymWeek);
@@ -488,12 +499,13 @@ function rToday(c){
 function rIncome(c){
   $('i-head').textContent=incomeHeadline(c);
   const months=Object.keys(S.sheet?.months||{});const adjM=Object.values(S.money).filter(e=>e.t==='adj').map(e=>(e.d||'').slice(0,7));
-  const all=[...new Set([...months,...adjM,c.k])].filter(Boolean).sort();
-  const last12=all.slice(-12);
-  const ytdKeys=all.filter(x=>x.startsWith(String(c.now.getFullYear())));
+  const all=[...new Set([...months,...adjM,c.k])].filter(x=>x&&x>=startK()).sort();
+  const sk=startK(),[sy,sm]=sk.split('-').map(Number);const span=[];for(let i=0;i<12;i++)span.push(ym(new Date(sy,sm-1+i,1)));
+  const last12=all[all.length-1]>span[11]?all.slice(-12):span;
+  const ytdKeys=[];{const y0=String(c.now.getFullYear())+'-01';let [yy,mm]=(startK()>y0?startK():y0).split('-').map(Number);for(let x=ym(new Date(yy,mm-1,1));x<=c.k;x=ym(new Date(yy,mm-1+ytdKeys.length,1)))ytdKeys.push(x)}
   const ytd=ytdKeys.reduce((a,x)=>a+incomeFor(x),0);
   const prevK=ym(new Date(c.now.getFullYear(),c.now.getMonth()-1,1)),prev=incomeFor(prevK);
-  const avg=last12.length?last12.reduce((a,x)=>a+incomeFor(x),0)/last12.length:0;
+  const done_=all.filter(x=>x<=c.k&&(x<c.k||!c.pre));const avg=done_.length?done_.reduce((a,x)=>a+incomeFor(x),0)/done_.length:0;
   const best=all.reduce((b,x)=>Math.max(b,incomeFor(x)),0);
   const m=sheetMonth(c.k);
   const exp=c.goal?c.goal*(c.now.getDate()/c.dIn):0;
@@ -501,9 +513,9 @@ function rIncome(c){
     ['This month',money(c.inc),c.goal?`${pct(c.inc,c.goal).toFixed(0)}% of goal`:'No goal set',c.goal&&c.inc>=exp?'good':c.goal?'bad':''],
     ['Gap to goal',c.goal?money(Math.max(0,c.goal-c.inc)):'n/a',c.goal?`On pace you would be at ${money(exp)} today`:'',''],
     ['Daily pace needed',c.goal&&c.goal>c.inc?money((c.goal-c.inc)/c.dLeft):money(0),c.dLeft+' days left',''],
-    ['Last month',money(prev),monName(prevK),prev>=c.goal&&c.goal?'good':''],
-    ['Year to date',money(ytd),ytdKeys.length+' months',''],
-    ['12 month average',money(avg),'Best month '+money(best),''],
+    ['Last month',prevK<startK()?'n/a':money(prev),prevK<startK()?'Before your start date':monName(prevK),prev>=c.goal&&c.goal?'good':''],
+    ['Year to date',money(ytd),ytdKeys.length+(ytdKeys.length===1?' month':' months'),''],
+    ['Monthly average',money(avg),'Best month '+money(best),''],
   ];
   $('i-kpis').innerHTML=k.map(([l,n,s,cl])=>`<div class="k"><div class="l">${esc(l)}</div><div class="n ${cl}">${esc(n)}</div><div class="s">${esc(s)}</div></div>`).join('');
   $('i-src').textContent=S.sheet?'Synced '+new Date(S.sheet.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Sheet not connected';
@@ -514,17 +526,18 @@ function rIncome(c){
   const adj=Object.entries(S.money).filter(([,e])=>e.t==='adj').sort((a,b)=>(b[1].d||'').localeCompare(a[1].d||''));
   $('i-adj').innerHTML=adj.map(([id,e])=>`<div class="item"><div class="tx">${esc(e.l)}<small>${esc(e.d)}</small></div><span class="amt ${num(e.a)<0?'bad':'good'}">${num(e.a)>0?'+':''}${esc(money(e.a))}</span><button class="ib" data-editm="${id}" aria-label="Edit">✎</button><button class="ib" data-delm="${id}" aria-label="Delete">✕</button></div>`).join('')||'<p class="empty">None yet.</p>';
 }
-$('i-adjform').addEventListener('submit',e=>{e.preventDefault();put('money',uid(),{t:'adj',l:$('i-adjlabel').value.trim(),a:num($('i-adjamt').value),d:$('i-adjdate').value||TODAY()});e.target.reset()});
+$('i-adjform').addEventListener('submit',e=>{e.preventDefault();put('money',uid(),{t:'adj',l:$('i-adjlabel').value.trim(),a:num($('i-adjamt').value),d:$('i-adjdate').value||firstDate()});e.target.reset()});
 
 /* health */
 let hDate=null;
 function rHealth(c){
-  const d=hDate||TODAY();$('h-date').value=d;$('h-date').max=TODAY();
-  $('h-habits').innerHTML=habitsHTML(d);
-  $('h-metrics').innerHTML=metricsHTML(d,false);
+  const d=hDate&&hDate>=START()?hDate:TODAY();$('h-date').value=c.pre?START():d;$('h-date').max=TODAY();$('h-date').min=START();$('h-date').disabled=c.pre;$('h-notes').disabled=c.pre;
+  if(c.pre){$('h-habits').innerHTML=`<p class="empty">Logging opens on ${esc(startLabel())}.</p>`;$('h-metrics').innerHTML=''}
+  else{$('h-habits').innerHTML=habitsHTML(d);
+  $('h-metrics').innerHTML=metricsHTML(d,false);}
   const nt=$('h-notes');if(document.activeElement!==nt)nt.value=day(d).n||'';
   const gw=gymThisWeek(),gt=num(S.settings.gymWeek),st=gymStreak();
-  const mk=c.k;let gm=0;for(const x in S.days)if(x.startsWith(mk)&&gymOn(x))gm++;
+  const mk=c.k;let gm=0;for(const x of dayKeys())if(x.startsWith(mk)&&gymOn(x))gm++;
   const lw=lastWeight(),gwt=num(S.settings.goalWeight);
   const sl=[];for(let i=0;i<7;i++){const x=new Date();x.setDate(x.getDate()-i);const v=day(ymd(x)).s;if(v)sl.push(v)}
   const sa=sl.length?sl.reduce((a,b)=>a+b,0)/sl.length:0;
@@ -537,7 +550,7 @@ function rHealth(c){
   $('h-kpis').innerHTML=k.map(([l,n,s,cl])=>`<div class="k"><div class="l">${esc(l)}</div><div class="n ${cl}">${esc(n)}</div><div class="s">${esc(s)}</div></div>`).join('');
   // heatmap 12 weeks Monday aligned
   const start=weekStart(new Date());start.setDate(start.getDate()-77);let hh='',cnt=0;const t=TODAY();
-  for(let i=0;i<84;i++){const x=new Date(start);x.setDate(start.getDate()+i);const ds=ymd(x);if(ds>t){hh+='<span style="opacity:.3"></span>';continue}
+  for(let i=0;i<84;i++){const x=new Date(start);x.setDate(start.getDate()+i);const ds=ymd(x);if(ds>t||ds<START()){hh+='<span style="opacity:.3"></span>';continue}
     const hv=day(ds).h||{},n=habitList().filter(q=>hv[q]).length,g=hv.Gym;if(g)cnt++;
     const lvl=g?(n>=habitList().length?'l3':n>=2?'l2':'l1'):'';hh+=`<span class="${lvl} ${ds===t?'today':''}" title="${esc(ds+(g?' gym':'')+', '+n+' habits')}"></span>`}
   $('h-heat').innerHTML=hh;$('h-heatnote').textContent=`${cnt} gym ${cnt===1?'day':'days'} in 12 weeks. Darker squares mean more habits done that day. Each column is a week, Monday at the top.`;
@@ -545,7 +558,7 @@ function rHealth(c){
   $('h-streak').textContent=st?st+' day streak':'';
   const wk=[];const ws=weekStart(new Date());for(let i=11;i>=0;i--){const s0=new Date(ws);s0.setDate(ws.getDate()-i*7);let n=0;for(let j=0;j<7;j++){const x=new Date(s0);x.setDate(s0.getDate()+j);if(gymOn(ymd(x)))n++}wk.push({label:s0.getDate()+'/'+(s0.getMonth()+1),v:n})}
   bars($('h-weeks'),wk,{goal:gt,color:d=>d.v>=gt?'var(--good)':'var(--co2)'});
-  const wp=Object.keys(S.days).filter(x=>S.days[x].w).sort().slice(-60).map(x=>({t:parseYmd(x).getTime(),v:S.days[x].w,label:x}));
+  const wp=dayKeys().filter(x=>S.days[x].w).sort().slice(-60).map(x=>({t:parseYmd(x).getTime(),v:S.days[x].w,label:x}));
   line($('h-weight'),wp,{goal:gwt||null,empty:'Log your weight to see the trend'});
   $('h-wnote').textContent=wp.length>1?`${(wp[wp.length-1].v-wp[0].v>0?'+':'')}${(wp[wp.length-1].v-wp[0].v).toFixed(1)} kg since ${wp[0].label}`:'';
   const sp=[];for(let i=13;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);sp.push({label:x.getDate()+'/'+(x.getMonth()+1),v:num(day(ymd(x)).s)})}
@@ -558,16 +571,17 @@ let nTimer;$('h-notes').addEventListener('input',e=>{clearTimeout(nTimer);const 
 /* money */
 let mK=null;
 function rMoney(c){
-  const k0=mK||c.k;const ks=[];for(let i=5;i>=0;i--)ks.push(ym(new Date(c.now.getFullYear(),c.now.getMonth()-i,1)));
+  const k0=mK||c.k;let ks=[];for(let i=5;i>=0;i--)ks.push(ym(new Date(c.now.getFullYear(),c.now.getMonth()-i,1)));ks=ks.filter(x=>x>=startK());
+  const chartKs=ks.length>=6?ks:(()=>{const [y,m]=startK().split('-').map(Number);return [0,1,2,3,4,5].map(i=>ym(new Date(y,m-1+i,1)))})();
   $('m-month').innerHTML=ks.map(x=>`<button type="button" data-mk="${x}" class="${x===k0?'on':''}">${esc(monShort(x))}</button>`).join('');
   const r=moneyMonth(k0),incT=incomeFor(k0),inTotal=r.in+incT,net=inTotal-r.out-r.save-r.debt;
-  $('m-head').textContent=net>=0?`${money(net)} left over in ${monName(k0)}`:`${money(-net)} overspent in ${monName(k0)}`;
+  $('m-head').textContent=c.pre&&!inTotal&&!r.out?`Finances start ${startLabel()}`:net>=0?`${money(net)} left over in ${monName(k0)}`:`${money(-net)} overspent in ${monName(k0)}`;
   const sg=num(S.settings.saveGoal);
   const k=[['Money in',money(inTotal),`Commission ${money(incT)} + other ${money(r.in)}`,''],['Spent',money(r.out),Object.keys(r.cats).length+' categories','' ],['Saved',money(r.save),sg?`${pct(r.save,sg).toFixed(0)}% of ${money(sg)} goal`:'Set a savings goal in Setup',sg&&r.save>=sg?'good':''],['Debt paid',money(r.debt),'',''],['Left over',money(net),'In minus out, saved and debt',net>=0?'good':'bad']];
   $('m-kpis').innerHTML=k.map(([l,n,s,cl])=>`<div class="k"><div class="l">${esc(l)}</div><div class="n ${cl}">${esc(n)}</div><div class="s">${esc(s)}</div></div>`).join('');
   const bud=S.settings.budgets||{};const cats=[...new Set([...Object.keys(bud),...Object.keys(r.cats)])].sort((a,b)=>(r.cats[b]||0)-(r.cats[a]||0));
   $('m-budget').innerHTML=cats.map(cn=>{const sp=r.cats[cn]||0,b=num(bud[cn]);const cls=b?(sp>b?'lo':sp>b*.8?'mid':'ok'):'';return `<div class="prow"><span class="t">${esc(cn)}</span><span class="v">${esc(money(sp))}${b?' of '+esc(money(b)):''} ${b?`<button class="ib" style="min-width:32px;min-height:32px;font-size:14px" data-delbud="${esc(cn)}" aria-label="Remove budget">✕</button>`:''}</span>${barHTML(sp,b||Math.max(...Object.values(r.cats),1),cls)}</div>`}).join('')||'<p class="empty">Add spending or set a budget below.</p>';
-  bars($('m-chart'),ks.map(x=>{const q=moneyMonth(x);return{label:monShort(x),in:q.in+incomeFor(x),out:q.out+q.save+q.debt}}),{series:['in','out'],fmt:money,color:(d,s)=>s==='in'?'var(--good)':'var(--bad)'});
+  bars($('m-chart'),chartKs.map(x=>{const q=moneyMonth(x);return{label:monShort(x),in:q.in+incomeFor(x),out:q.out+q.save+q.debt}}),{series:['in','out'],fmt:money,color:(d,s)=>s==='in'?'var(--good)':'var(--bad)'});
   const list=Object.entries(S.money).filter(([,e])=>e.t!=='adj'&&(e.d||'').startsWith(k0)).sort((a,b)=>(b[1].d||'').localeCompare(a[1].d||''));
   $('m-count').textContent=list.length+' in '+monShort(k0);
   const lbl={in:'In',out:'Spent',save:'Saved',debt:'Debt'};
@@ -575,7 +589,7 @@ function rMoney(c){
   $('m-cats').innerHTML=[...new Set([...Object.keys(bud),...Object.values(S.money).map(e=>e.c).filter(Boolean)])].map(x=>`<option value="${esc(x)}">`).join('');
 }
 $('m-month').addEventListener('click',e=>{const b=e.target.closest('[data-mk]');if(b){mK=b.dataset.mk;render()}});
-$('m-form').addEventListener('submit',e=>{e.preventDefault();put('money',uid(),{t:$('m-type').value,l:$('m-label').value.trim(),c:$('m-cat').value.trim()||'Other',a:num($('m-amt').value),d:$('m-date').value||TODAY()});const t=$('m-type').value;e.target.reset();$('m-type').value=t});
+$('m-form').addEventListener('submit',e=>{e.preventDefault();put('money',uid(),{t:$('m-type').value,l:$('m-label').value.trim(),c:$('m-cat').value.trim()||'Other',a:num($('m-amt').value),d:$('m-date').value||firstDate()});const t=$('m-type').value;e.target.reset();$('m-type').value=t});
 $('m-budform').addEventListener('submit',e=>{e.preventDefault();const s=JSON.parse(JSON.stringify(S.settings));s.budgets=s.budgets||{};s.budgets[$('m-budcat').value.trim()]=num($('m-budamt').value);put('settings','',s);e.target.reset()});
 document.addEventListener('click',e=>{
   const db_=e.target.closest('[data-delbud]');if(db_){const s=JSON.parse(JSON.stringify(S.settings));delete s.budgets[db_.dataset.delbud];put('settings','',s)}
@@ -612,7 +626,7 @@ function rGoals(){
   $('g-list').innerHTML=gs.map(([id,x])=>goalRow(id,x,false)).join('')||'<p class="empty">No goals yet. Add your first one below.</p>';
 }
 $('g-filter').addEventListener('click',e=>{const b=e.target.closest('[data-gf]');if(b){gF=b.dataset.gf;render()}});
-$('g-form').addEventListener('submit',e=>{e.preventDefault();const cur=num($('g-cur').value);put('goals',uid(),{name:$('g-name').value.trim(),area:$('g-area').value,cur,from:cur,target:num($('g-target').value),unit:$('g-unit').value.trim(),step:num($('g-step').value)||1,due:$('g-due').value||'',start:TODAY(),o:Date.now()});e.target.reset()});
+$('g-form').addEventListener('submit',e=>{e.preventDefault();const cur=num($('g-cur').value);put('goals',uid(),{name:$('g-name').value.trim(),area:$('g-area').value,cur,from:cur,target:num($('g-target').value),unit:$('g-unit').value.trim(),step:num($('g-step').value)||1,due:$('g-due').value||'',start:firstDate(),o:Date.now()});e.target.reset()});
 document.addEventListener('click',e=>{
   const s=e.target.closest('[data-gs]');if(s){const id=s.dataset.gs,x=S.goals[id];put('goals',id,{...x,cur:Math.round((num(x.cur)+num(s.dataset.d)*(num(x.step)||1))*100)/100})}
   const d=e.target.closest('[data-gd]');if(d)del('goals',d.dataset.gd,'Goal removed');
@@ -635,7 +649,7 @@ function rLife(){
   $('l-open').textContent=open.length+' open';
   $('l-list').innerHTML=open.map(([id,x])=>lifeItem(id,x)).join('')||'<p class="empty">All clear.</p>';
   $('l-done').innerHTML=done.map(([id,x])=>lifeItem(id,x)).join('')||'<p class="empty">Nothing ticked off yet.</p>';
-  const js=Object.keys(S.days).filter(k=>S.days[k].n).sort().reverse().slice(0,10);
+  const js=dayKeys().filter(k=>S.days[k].n).sort().reverse().slice(0,10);
   $('l-journal').innerHTML=js.map(k=>`<div class="item" style="align-items:flex-start"><div class="tx"><strong>${esc(parseYmd(k).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</strong><small style="white-space:pre-wrap;color:var(--ink)">${esc(S.days[k].n)}</small></div><button class="ib" data-jd="${k}" aria-label="Edit entry">✎</button></div>`).join('')||'<p class="empty">Write notes on the Health tab to build your journal.</p>';
 }
 $('l-filter').addEventListener('click',e=>{const b=e.target.closest('[data-lf]');if(b){lF=b.dataset.lf;render()}});
@@ -650,13 +664,13 @@ document.addEventListener('click',e=>{
 
 /* setup */
 function rSetup(){
-  const s=S.settings;const map={'s-inc':'incomeGoal','s-cur':'cur','s-gym':'gymWeek','s-wt':'goalWeight','s-sleep':'sleep','s-save':'saveGoal'};
+  const s=S.settings;const map={'s-start':'start','s-inc':'incomeGoal','s-cur':'cur','s-gym':'gymWeek','s-wt':'goalWeight','s-sleep':'sleep','s-save':'saveGoal'};
   for(const id in map)if(document.activeElement!==$(id))$(id).value=s[map[id]]||'';
   $('s-habits').innerHTML=habitList().map((h,i)=>`<div class="item"><div class="tx">${esc(h)}</div>${h==='Gym'?'<span class="pill">always on</span>':`<button class="ib" data-hu="${i}" aria-label="Move up">↑</button><button class="ib" data-hr="${esc(h)}" aria-label="Rename">✎</button><button class="ib" data-hd="${esc(h)}" aria-label="Remove habit">✕</button>`}</div>`).join('');
   $('s-sheet').innerHTML=s.sheetId?`Connected: <strong>${esc(s.sheetName||'Commission tracker')}</strong>${S.sheet?` · ${Object.keys(S.sheet.months||{}).length} months read · synced ${esc(new Date(S.sheet.at).toLocaleString('en-GB'))}`:''}`:'Not connected yet.';
   $('s-store').textContent=db?'Saved to your private space. Syncs across your devices.':'Saving in this browser only (sign in to Claude to sync across devices).';
 }
-$('s-savebtn').addEventListener('click',()=>{const s=JSON.parse(JSON.stringify(S.settings));Object.assign(s,{incomeGoal:num($('s-inc').value),cur:$('s-cur').value.trim()||'$',gymWeek:num($('s-gym').value),goalWeight:num($('s-wt').value),sleep:num($('s-sleep').value)||8,saveGoal:num($('s-save').value)});put('settings','',s);$('s-msg').textContent='Saved';setTimeout(()=>$('s-msg').textContent='',2000)});
+$('s-savebtn').addEventListener('click',()=>{const s=JSON.parse(JSON.stringify(S.settings));Object.assign(s,{start:$('s-start').value||'2027-01-01',incomeGoal:num($('s-inc').value),cur:$('s-cur').value.trim()||'$',gymWeek:num($('s-gym').value),goalWeight:num($('s-wt').value),sleep:num($('s-sleep').value)||8,saveGoal:num($('s-save').value)});put('settings','',s);$('s-msg').textContent='Saved';setTimeout(()=>$('s-msg').textContent='',2000)});
 $('s-habform').addEventListener('submit',e=>{e.preventDefault();const v=$('s-habin').value.trim();if(!v)return;const s=JSON.parse(JSON.stringify(S.settings));if(!s.habits.includes(v))s.habits.push(v);put('settings','',s);e.target.reset()});
 document.addEventListener('click',e=>{
   const d=e.target.closest('[data-hd]');if(d){const s=JSON.parse(JSON.stringify(S.settings)),old=JSON.parse(JSON.stringify(S.settings));s.habits=s.habits.filter(h=>h!==d.dataset.hd);put('settings','',s);toast('Habit removed',()=>put('settings','',old))}
@@ -711,8 +725,10 @@ async function syncSheet(){
     const b64=findB64(r);if(!b64)throw new Error('The sheet came back in a form the app cannot read');
     const bin=atob(b64.replace(/\s/g,''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
     const wb=X.read(u8,{type:'array',cellDates:true});const months=parseBook(X,wb);
-    if(!Object.keys(months).length)throw new Error('No month tabs found (expected names like "December 2026")');
-    await put('sheet','',{at:Date.now(),months});$('s-syncmsg').textContent='Synced '+Object.keys(months).length+' months';
+    if(!Object.keys(months).length)throw new Error('No month tabs found (expected names like "January 2027")');
+    for(const k in months)if(k<startK())delete months[k];
+    await put('sheet','',{at:Date.now(),months});
+    const n=Object.keys(months).length;$('s-syncmsg').textContent=n?'Synced '+n+(n===1?' month':' months')+' from '+monName(startK()):'Connected. No '+monName(startK())+' tab yet, so income will show once you add it to the sheet.';
   }catch(e){$('s-syncmsg').textContent=errMsg(e)}
   syncing=false;
 }
