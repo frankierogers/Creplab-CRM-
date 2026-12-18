@@ -338,6 +338,17 @@ dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
     <datalist id="m-cats"></datalist>
     <div class="list" id="m-list" style="margin-top:12px"></div>
   </div>
+  <div class="card"><h2>Monthly bills <span class="r" id="m-billtot"></span></h2>
+    <p class="note" style="margin:0 0 12px">These go out every month and are counted automatically. Edit or remove any of them, or add a new one.</p>
+    <div class="list" id="m-bills"></div>
+    <form class="add" id="m-billform" style="margin-top:12px">
+      <select id="mb-type" aria-label="Type"><option value="out" selected>Spent</option><option value="save">Saved</option><option value="debt">Debt paid</option></select>
+      <input id="mb-label" placeholder="What (e.g. Netflix)" aria-label="Bill name" required>
+      <input id="mb-cat" placeholder="Category" aria-label="Category" list="m-cats">
+      <input id="mb-amt" type="number" step="0.01" min="0" placeholder="Monthly amount" aria-label="Amount" required>
+      <button class="btn">Add bill</button>
+    </form>
+  </div>
 </section>
 
 <!-- GOALS -->
@@ -462,13 +473,14 @@ const money=v=>{const c=S.settings.cur||'$';const n=Math.round(num(v)*100)/100;r
 const daysIn=(y,m)=>new Date(y,m+1,0).getDate();
 
 /* ---------- state ---------- */
-const DEF={incomeGoal:0,cur:'$',gymWeek:4,goalWeight:0,sleep:8,saveGoal:0,habits:['Water 3L','No junk food','Read 10 pages','Prospecting done'],budgets:{},start:'2027-01-01',sheetId:'',sheetName:''};
+const DEF={incomeGoal:0,cur:'£',gymWeek:4,goalWeight:0,sleep:8,saveGoal:0,habits:['Water 3L','No junk food','Read 10 pages','Prospecting done'],budgets:{},start:'2027-01-01',sheetId:'',sheetName:''};
 const S={settings:{...DEF},days:{},money:{},goals:{},life:{},sheet:null};
 let db=null,base=null,ready=false,undo=null;
 const LS='lifeos-local-v1';
 
 const MAIN_SHEET={id:'1L0pCzqyvU-JMxDqT-jSuH-2T4pECjrNTM3GUePDxi9g',name:'Frankie CC - Commission Tracker'};
-function withSheet(st){if(!st.sheetId||/^Base_44/i.test(st.sheetName||'')){st.sheetId=MAIN_SHEET.id;st.sheetName=MAIN_SHEET.name}return st}
+const BILLS=[['Gym','Fitness',120,'out'],['Phone','Bills',58,'out'],['Rent','Housing',200,'out'],['Claude','Work tools',20,'out'],['Zoom','Work tools',17,'out'],['Spotify','Subscriptions',15,'out'],['Laptop','Bills',31,'out'],['Moneybox','Savings',20,'save'],['Credit card minimum payment','Debt',80,'debt']].map(([l,c,a,t],i)=>({id:'b'+i,l,c,a,t}));
+function withSheet(st){if(!Array.isArray(st.bills))st.bills=BILLS.map(b=>({...b}));if(!st.curFix){if(st.cur==='$')st.cur='£';st.curFix=1}if(!st.sheetId||/^Base_44/i.test(st.sheetName||'')){st.sheetId=MAIN_SHEET.id;st.sheetName=MAIN_SHEET.name}return st}
 function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');for(const k of ['days','money','goals','life'])S[k]=j[k]||{};S.settings=withSheet({...DEF,...(j.settings||{})});S.sheet=j.sheet||null}catch(e){}}
 function lsSave(){if(db)return;try{localStorage.setItem(LS,JSON.stringify({settings:S.settings,days:S.days,money:S.money,goals:S.goals,life:S.life,sheet:S.sheet}))}catch(e){}}
 
@@ -541,7 +553,9 @@ function dailyIncome(k,dIn){const out=new Array(dIn+1).fill(0);if(k<startK())ret
   return out}
 function adjFor(k){if(k<startK())return 0;return Object.values(S.money).filter(e=>e.t==='adj'&&(e.d||'').startsWith(k)).reduce((a,e)=>a+num(e.a),0)}
 function incomeFor(k){if(k<startK())return 0;const m=sheetMonth(k);return (m?num(m.payout):0)+adjFor(k)}
-function moneyMonth(k){const r={in:0,out:0,save:0,debt:0,cats:{}};if(k<startK())return r;for(const e of Object.values(S.money)){if(e.t==='adj'||!(e.d||'').startsWith(k))continue;r[e.t]=(r[e.t]||0)+num(e.a);if(e.t==='out'){const c=e.c||'Other';r.cats[c]=(r.cats[c]||0)+num(e.a)}}return r}
+function moneyMonth(k){const r={in:0,out:0,save:0,debt:0,cats:{},bills:0};if(k<startK())return r;
+  if(k<=ym(new Date()))for(const b of (S.settings.bills||[])){const a=num(b.a),t=b.t||'out';r[t]+=a;r.bills+=a;if(t==='out'){const c=b.c||'Bills';r.cats[c]=(r.cats[c]||0)+a}}
+  for(const e of Object.values(S.money)){if(e.t==='adj'||!(e.d||'').startsWith(k))continue;r[e.t]=(r[e.t]||0)+num(e.a);if(e.t==='out'){const c=e.c||'Other';r.cats[c]=(r.cats[c]||0)+num(e.a)}}return r}
 
 /* ---------- charts ---------- */
 /* ---------- charts (Chart.js) ---------- */
@@ -788,10 +802,18 @@ function rMoney(c){
   $('m-count').textContent=list.length+' in '+monShort(k0);
   const lbl={in:'In',out:'Spent',save:'Saved',debt:'Debt'};
   $('m-list').innerHTML=list.map(([id,e])=>`<div class="item"><div class="tx">${esc(e.l)}<small>${esc(lbl[e.t])} · ${esc(e.c||'Other')} · ${esc(e.d)}</small></div><span class="amt ${e.t==='in'?'good':e.t==='out'?'bad':''}">${e.t==='in'?'+':'-'}${esc(money(e.a))}</span><button class="ib" data-editm="${id}" aria-label="Edit">${IC.edit}</button><button class="ib" data-delm="${id}" aria-label="Delete">${IC.x}</button></div>`).join('')||'<p class="empty">No entries this month.</p>';
+  {const bl=S.settings.bills||[],lb={out:'Spent',save:'Saved',debt:'Debt'};const tot=bl.reduce((a,b)=>a+num(b.a),0);
+   $('m-billtot').textContent=bl.length?money(tot)+' a month':'';
+   $('m-bills').innerHTML=bl.map(b=>`<div class="item"><div class="tx">${esc(b.l)}<small>${esc(lb[b.t||'out'])} · ${esc(b.c||'Bills')} · every month</small></div><span class="amt ${(b.t||'out')==='out'?'bad':''}">-${esc(money(b.a))}</span><button class="ib" data-editb="${esc(b.id)}" aria-label="Edit">${IC.edit}</button><button class="ib" data-delb="${esc(b.id)}" aria-label="Delete">${IC.x}</button></div>`).join('')||'<p class="empty">No monthly bills yet.</p>'}
   $('m-cats').innerHTML=[...new Set([...Object.keys(bud),...Object.values(S.money).map(e=>e.c).filter(Boolean)])].map(x=>`<option value="${esc(x)}">`).join('');
 }
 $('m-month').addEventListener('click',e=>{const b=e.target.closest('[data-mk]');if(b){mK=b.dataset.mk;render()}});
 $('m-form').addEventListener('submit',e=>{e.preventDefault();put('money',uid(),{t:$('m-type').value,l:$('m-label').value.trim(),c:$('m-cat').value.trim()||'Other',a:num($('m-amt').value),d:$('m-date').value||firstDate()});const t=$('m-type').value;e.target.reset();$('m-type').value=t});
+const setBills=f=>{const s=JSON.parse(JSON.stringify(S.settings));s.bills=f(s.bills||[]);put('settings','',s)};
+$('m-billform').addEventListener('submit',e=>{e.preventDefault();const b={id:uid(),t:$('mb-type').value,l:$('mb-label').value.trim(),c:$('mb-cat').value.trim()||'Bills',a:num($('mb-amt').value)};setBills(x=>[...x,b]);e.target.reset()});
+document.addEventListener('click',e=>{const d=e.target.closest('[data-delb]');if(d){const id=d.dataset.delb,old=S.settings.bills.find(b=>b.id===id);setBills(x=>x.filter(b=>b.id!==id));if(typeof toast==='function'&&old)toast('Bill removed',()=>setBills(x=>[...x,old]))}
+  const ed=e.target.closest('[data-editb]');if(ed){const id=ed.dataset.editb,x=S.settings.bills.find(b=>b.id===id);if(!x)return;
+    edit('Edit bill',[{label:'Type',type:'select',options:['out','save','debt'],value:x.t||'out'},{label:'What',value:x.l},{label:'Category',value:x.c},{label:'Monthly amount',type:'number',value:x.a}],v=>setBills(bl=>bl.map(b=>b.id===id?{...b,t:v[0],l:v[1]||b.l,c:v[2]||'Bills',a:num(v[3])}:b)))}});
 $('m-budform').addEventListener('submit',e=>{e.preventDefault();const s=JSON.parse(JSON.stringify(S.settings));s.budgets=s.budgets||{};s.budgets[$('m-budcat').value.trim()]=num($('m-budamt').value);put('settings','',s);e.target.reset()});
 document.addEventListener('click',e=>{
   const db_=e.target.closest('[data-delbud]');if(db_){const s=JSON.parse(JSON.stringify(S.settings));delete s.budgets[db_.dataset.delbud];put('settings','',s)}
