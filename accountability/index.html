@@ -424,7 +424,7 @@ dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
     <div class="card"><h2>Commission tracker</h2>
       <p class="note">Reads your Google Sheet through your Google Drive connector. Pick the sheet once; the app reads month tabs named like "January 2027", from your start date onwards.</p>
       <div id="s-sheet" class="status" style="margin:8px 0"></div>
-      <button class="btn alt" id="s-find">Find my sheets</button>
+      <div class="add" style="margin:0"><input id="s-q" placeholder="Sheet name (optional)" aria-label="Sheet name"><button class="btn alt" id="s-find">Find my sheets</button></div>
       <div class="list" id="s-sheets" style="margin-top:10px"></div>
       <button class="btn" id="s-sync" style="margin-top:10px">Sync now</button> <span class="note" id="s-syncmsg"></span>
     </div>
@@ -883,14 +883,18 @@ document.addEventListener('click',e=>{
 /* ---------- connectors ---------- */
 let mcp=null;
 const DRIVE='Google Drive',CAL='Google Calendar';
+function driveFiles(r){const tryP=v=>{if(v==null)return null;if(typeof v==='string'){try{v=JSON.parse(v)}catch(e){return null}}return Array.isArray(v?.files)?v.files:null};
+  return tryP(r?.payload)||tryP(r?.structuredContent)||(r?.content||[]).map(c=>tryP(c?.text)).find(Boolean)||tryP(r)||[]}
 const errMsg=e=>({needs_reauth:'Reconnect the connector in claude.ai settings',server_not_connected:'Connect it in claude.ai, Settings, Connectors',consent_required:'Allow access when asked',rate_limited:'Too many requests, try again shortly',response_too_large:'The file is too large to read'}[e?.code]||e?.message||e?.code||'Something went wrong');
 
 $('s-find').addEventListener('click',async()=>{
   if(!mcp){$('s-sheets').innerHTML='<p class="empty">Connectors are not available in this view. Open the app on claude.ai.</p>';return}
   $('s-sheets').innerHTML='<p class="empty">Searching your Drive...</p>';
-  try{const r=await mcp.callTool(DRIVE,'search_files',{query:"title contains 'ommission' and mimeType = 'application/vnd.google-apps.spreadsheet'",excludeContentSnippets:true,pageSize:10,orderBy:'modifiedTime desc'});
-    const p=typeof r.payload==='string'?JSON.parse(r.payload):r.payload;const fs=(p?.files||[]);
-    $('s-sheets').innerHTML=fs.map(f=>`<div class="item"><div class="tx">${esc(f.title)}<small>Edited ${esc((f.modifiedTime||'').slice(0,10))}</small></div><button class="btn sm" data-pick="${esc(f.id)}" data-name="${esc(f.title)}">Use this</button></div>`).join('')||'<p class="empty">No sheets with "commission" in the name.</p>';
+  const SS="mimeType = 'application/vnd.google-apps.spreadsheet'",q=$('s-q').value.trim().replace(/['\\]/g,'');
+  const find=async query=>{const r=await mcp.callTool(DRIVE,'search_files',{query,excludeContentSnippets:true,pageSize:15,orderBy:'modifiedTime desc'});return driveFiles(r)};
+  try{let fs=await find(q?`title contains '${q}' and ${SS}`:`(title contains 'commission' or title contains 'commissions' or title contains 'comms' or title contains 'tracker') and ${SS}`);
+    if(!fs.length)fs=await find(SS);
+    $('s-sheets').innerHTML=fs.map(f=>`<div class="item"><div class="tx">${esc(f.title)}<small>Edited ${esc((f.modifiedTime||'').slice(0,10))}</small></div><button class="btn sm" data-pick="${esc(f.id)}" data-name="${esc(f.title)}">Use this</button></div>`).join('')||'<p class="empty">No spreadsheets found in your Drive.</p>';
   }catch(e){$('s-sheets').innerHTML=`<p class="empty">${esc(errMsg(e))}</p>`}
 });
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){const s=JSON.parse(JSON.stringify(S.settings));s.sheetId=b.dataset.pick;s.sheetName=b.dataset.name;put('settings','',s).then(syncSheet);$('s-sheets').innerHTML=''}});
