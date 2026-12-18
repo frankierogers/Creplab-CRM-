@@ -39,6 +39,7 @@ nav a{display:flex;align-items:center;gap:12px;color:var(--mut);padding:10px 12p
 nav a:hover{color:var(--ink);background:rgba(255,255,255,.035)}
 nav a.on{color:var(--ink);background:linear-gradient(180deg,rgba(91,149,255,.16),rgba(91,149,255,.07));box-shadow:0 0 0 1px rgba(91,149,255,.22) inset}
 nav a.on svg{color:var(--co2);filter:drop-shadow(0 0 6px var(--glow))}
+.side .btn.sm{width:100%}
 .side-foot{margin-top:auto;padding:14px;border-radius:var(--r2);background:var(--s1);border:1px solid var(--line);font-size:13px;color:var(--mut)}
 .side-foot b{display:block;color:var(--ink);font:700 22px/1.1 Manrope,sans-serif;margin-bottom:2px}
 main{width:100%;max-width:1180px;margin:0 auto;padding:34px 32px 90px}
@@ -231,6 +232,7 @@ dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
     <a href="#setup" data-v="setup"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Setup</span></a>
   </nav>
   <div class="side-foot" id="side-foot"></div>
+  <button class="btn alt sm" id="inst" hidden>Install desktop app</button>
 </aside>
 <main>
 
@@ -902,6 +904,9 @@ lsLoad();ready=true;route();
 (async()=>{
   const cl=window.claude;
   if(!cl?.use){render();return}
+  cl.use('desktop').then(async dk=>{const b=$('inst');if(!dk?.install)return;try{const st=await dk.install.state();
+    if(st==='available'){b.hidden=false;b.textContent='Install desktop app';b.onclick=async()=>{try{await dk.install.request();b.hidden=true}catch(e){toast('Install did not finish')}}}
+    else if(st==='installed'&&dk.install.open){b.hidden=false;b.textContent='Open desktop app';b.onclick=()=>dk.install.open()}}catch(e){}}).catch(()=>{});
   cl.use('mcp').then(m=>{mcp=m;watchCal();if(S.settings.sheetId&&(!S.sheet||Date.now()-S.sheet.at>36e5))syncSheet()});
   const [d,u]=await Promise.all([cl.use('db'),cl.use('user')]);
   const id=u?await u.id():null;
