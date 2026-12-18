@@ -467,7 +467,9 @@ const S={settings:{...DEF},days:{},money:{},goals:{},life:{},sheet:null};
 let db=null,base=null,ready=false,undo=null;
 const LS='lifeos-local-v1';
 
-function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');for(const k of ['days','money','goals','life'])S[k]=j[k]||{};S.settings={...DEF,...(j.settings||{})};S.sheet=j.sheet||null}catch(e){}}
+const MAIN_SHEET={id:'1L0pCzqyvU-JMxDqT-jSuH-2T4pECjrNTM3GUePDxi9g',name:'Frankie CC - Commission Tracker'};
+function withSheet(st){if(!st.sheetId||/^Base_44/i.test(st.sheetName||'')){st.sheetId=MAIN_SHEET.id;st.sheetName=MAIN_SHEET.name}return st}
+function lsLoad(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');for(const k of ['days','money','goals','life'])S[k]=j[k]||{};S.settings=withSheet({...DEF,...(j.settings||{})});S.sheet=j.sheet||null}catch(e){}}
 function lsSave(){if(db)return;try{localStorage.setItem(LS,JSON.stringify({settings:S.settings,days:S.days,money:S.money,goals:S.goals,life:S.life,sheet:S.sheet}))}catch(e){}}
 
 const COL={money:'money',goals:'goals',life:'life'};
@@ -894,6 +896,7 @@ $('s-find').addEventListener('click',async()=>{
   const find=async query=>{const r=await mcp.callTool(DRIVE,'search_files',{query,excludeContentSnippets:true,pageSize:15,orderBy:'modifiedTime desc'});return driveFiles(r)};
   try{let fs=await find(q?`title contains '${q}' and ${SS}`:`(title contains 'commission' or title contains 'commissions' or title contains 'comms' or title contains 'tracker') and ${SS}`);
     if(!fs.length)fs=await find(SS);
+    fs=fs.filter(f=>!/^Base_44/i.test(f.title||'')).sort((a,b)=>(b.id===MAIN_SHEET.id)-(a.id===MAIN_SHEET.id));
     $('s-sheets').innerHTML=fs.map(f=>`<div class="item"><div class="tx">${esc(f.title)}<small>Edited ${esc((f.modifiedTime||'').slice(0,10))}</small></div><button class="btn sm" data-pick="${esc(f.id)}" data-name="${esc(f.title)}">Use this</button></div>`).join('')||'<p class="empty">No spreadsheets found in your Drive.</p>';
   }catch(e){$('s-sheets').innerHTML=`<p class="empty">${esc(errMsg(e))}</p>`}
 });
@@ -1001,8 +1004,8 @@ lsLoad();ready=true;route();
   const timer=setTimeout(()=>toast('Your saved data is taking a while to load'),10000);
   db.collection(base).onSnapshot(snap=>{
     clearTimeout(timer);S.days={};
-    for(const doc of snap.docs){const v=doc.data();if(doc.id==='settings')S.settings={...DEF,...v};else if(doc.id==='sheet')S.sheet=v;else if(doc.id.startsWith('d-'))S.days[doc.id.slice(2)]=v}
-    if(first&&!snap.metadata.fromCache){first=false;if(!snap.docs.some(x=>x.id==='settings'))S.settings={...DEF,...local.settings}}
+    for(const doc of snap.docs){const v=doc.data();if(doc.id==='settings')S.settings=withSheet({...DEF,...v});else if(doc.id==='sheet')S.sheet=v;else if(doc.id.startsWith('d-'))S.days[doc.id.slice(2)]=v}
+    if(first&&!snap.metadata.fromCache){first=false;if(!snap.docs.some(x=>x.id==='settings'))S.settings=withSheet({...DEF,...local.settings})}
     render();
     if(S.settings.sheetId&&mcp&&(!S.sheet||Date.now()-S.sheet.at>36e5))syncSheet();
   },e=>{toast('Could not load saved data');});
