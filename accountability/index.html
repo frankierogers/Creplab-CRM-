@@ -870,10 +870,27 @@ async function ask(qn){qn=(qn||'').trim();if(!qn||A.busy)return;
     if($('a-voice').checked&&A.tts){aState('Speaking... tap the orb to stop','speak');try{await A.tts.speak(clean)}catch(e){if(e?.code==='not_granted'){A.tts=null;$('a-note').textContent='Reading aloud is off for Life OS.'}}}
   }catch(e){A.turns.pop();if(e?.code==='cancelled'){b.textContent=e.text||'Stopped.'}else{b.classList.remove('wait');b.textContent=e?.text||aErr(e?.code);if(['not_granted','sampling_disabled'].includes(e?.code))A.sample=null}}
   finally{JR=null;A.busy=false;$('a-stop').hidden=true;$('a-send').disabled=false;aIdle()}}
-function aIdle(){aState(A.dict?'Tap to speak':'Type your question below','')}
+
+/* phone fallbacks: the browser's own speech when Claude's voice tools are not offered (e.g. the iPhone app) */
+function webTTS(){const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance)return null;let cbs=[],on=false;const emit=st=>cbs.forEach(f=>{try{f({state:st})}catch(e){}});
+  const pick=()=>{const vs=ss.getVoices()||[];return vs.find(v=>/en-GB/i.test(v.lang)&&/female|serena|kate|stephanie|martha|samantha/i.test(v.name))||vs.find(v=>/en-GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))};
+  return{web:true,unlock(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;ss.speak(u)}catch(e){}},
+    speak(text){return new Promise(res=>{try{ss.cancel();const u=new SpeechSynthesisUtterance(text);const v=pick();if(v){u.voice=v;u.lang=v.lang}else u.lang='en-GB';u.rate=1.02;
+      u.onstart=()=>{on=true;emit('speaking')};const end=()=>{on=false;emit('idle');res()};u.onend=end;u.onerror=end;ss.speak(u)}catch(e){on=false;res()}})},
+    stop(){try{ss.cancel()}catch(e){}on=false;emit('idle');return Promise.resolve()},active(){return on||ss.speaking},onState(f){cbs.push(f)}}}
+function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;let r=null,on=false;const C={p:[],f:[],s:[]};const emit=(k,x)=>C[k].forEach(f=>{try{f(x)}catch(e){}});
+  return{web:true,onPartial(f){C.p.push(f)},onFinal(f){C.f.push(f)},onState(f){C.s.push(f)},active(){return on},
+    start(){return new Promise((res,rej)=>{try{r=new SR();r.lang='en-GB';r.interimResults=true;r.continuous=false;
+      r.onstart=()=>{on=true;emit('s',{state:'listening'});res()};
+      r.onresult=e=>{let fin='',part='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t;else part+=t}if(fin)emit('f',{text:fin+' '});else if(part)emit('p',{text:part})};
+      r.onerror=e=>{const was=on;on=false;if(!was)rej({code:/not-allowed|service-not-allowed/.test(e.error)?'not_granted':'failed'});else emit('s',{state:'idle'})};
+      r.onend=()=>{if(on){on=false;emit('s',{state:'idle'})}};r.start()}catch(e){rej({code:'failed'})}})},
+    stop(){try{r&&r.stop()}catch(e){}return Promise.resolve()}}}
+const KB_TIP='Tap the box below, then the mic on your keyboard, to speak your question.';
+function aIdle(){aState(A.dict?'Tap to speak':'Tap, then use your keyboard mic','')}
 $('a-chips').innerHTML=CHIPS.map(c=>`<button type="button" data-chip="${esc(c)}">${esc(c)}</button>`).join('');
-$('a-chips').addEventListener('click',e=>{const b=e.target.closest('[data-chip]');if(b)ask(b.dataset.chip)});
-$('a-form').addEventListener('submit',e=>{e.preventDefault();const v=$('a-in').value;$('a-in').value='';ask(v)});
+$('a-chips').addEventListener('click',e=>{const b=e.target.closest('[data-chip]');if(b){A.tts?.unlock?.();ask(b.dataset.chip)}});
+$('a-form').addEventListener('submit',e=>{e.preventDefault();A.tts?.unlock?.();const v=$('a-in').value;$('a-in').value='';ask(v)});
 $('a-stop').addEventListener('click',()=>{A.ctl?.abort();A.tts?.stop?.().catch(()=>{})});
 $('a-clear').addEventListener('click',()=>{A.turns=[];$('a-convo').innerHTML='';A.tts?.stop?.().catch(()=>{})});
 $('a-voice').addEventListener('change',e=>{localStorage.setItem('lifeos-voice',e.target.checked?'1':'0');if(!e.target.checked)A.tts?.stop?.().catch(()=>{})});
@@ -881,13 +898,13 @@ $('a-voice').checked=localStorage.getItem('lifeos-voice')!=='0';
 $('a-orb').addEventListener('click',()=>{
   if(A.tts?.active?.()){A.tts.stop().catch(()=>{});return}
   if(A.busy){A.ctl?.abort();return}
-  if(!A.dict){$('a-in').focus();$('a-note').textContent=A.sample?'Voice input works in Chrome or the main Claude desktop window. You can type here.':'';return}
+  if(!A.dict){$('a-in').focus();$('a-note').textContent=KB_TIP;return}
   if(A.dict.active()){A.dict.stop().catch(()=>{});return}
-  A.heard='';A.dict.start().catch(e=>{$('a-note').textContent=e?.code==='not_granted'?'Microphone access was refused. You can still type.':'Could not start the microphone.';aIdle()})});
+  A.tts?.unlock?.();A.heard='';A.dict.start().catch(e=>{if(A.dict?.web){A.dict=null;$('a-in').focus();$('a-note').textContent=KB_TIP}else $('a-note').textContent=e?.code==='not_granted'?'Microphone access was refused. You can still type.':'Could not start the microphone.';aIdle()})});
 function aSetup(cl){
   cl.use('sample').then(s=>{A.sample=s;if(!s)$('a-note').textContent='Asking Claude is not available in this view.'}).catch(()=>{});
-  cl.use('tts').then(t=>{A.tts=t;if(!t){$('a-voice').parentElement.hidden=true;return}t.onState(({state})=>{if(state==='idle'&&!A.busy)aIdle()})}).catch(()=>{});
-  cl.use('dictation').then(d=>{A.dict=d;aIdle();if(!d)return;
+  cl.use('tts').catch(()=>null).then(t=>{t=t||webTTS();A.tts=t;if(!t){$('a-voice').parentElement.hidden=true;return}t.onState(({state})=>{if(state==='idle'&&!A.busy)aIdle()})}).catch(()=>{});
+  cl.use('dictation').catch(()=>null).then(d=>{d=d||webDict();A.dict=d;aIdle();if(!d)return;
     d.onPartial(({text})=>{if(text)aState('"'+(A.heard+text).trim()+'"','listen')});
     d.onFinal(({text})=>{A.heard+=text;aState('"'+A.heard.trim()+'"','listen')});
     d.onState(({state})=>{if(state==='listening')aState('Listening... tap again when you are done','listen');
